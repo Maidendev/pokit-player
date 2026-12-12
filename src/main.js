@@ -533,6 +533,16 @@ function createWindow() {
     });
   }
 
+  mainWindow.webContents.on('did-finish-load', () => {
+    windowLoaded = true;
+    if (pendingOpenFile) {
+      const p = pendingOpenFile;
+      pendingOpenFile = null;
+      mainWindow.webContents.send('open-file', p);
+    }
+  });
+  mainWindow.on('closed', () => { windowLoaded = false; });
+
   buildMenu();
 }
 
@@ -1944,11 +1954,23 @@ app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
 
+// macOS delivers a double-clicked file here, and on a cold start it does so
+// before the app is ready, so there is no window yet. Hold the path and hand
+// it over once the window has loaded; otherwise the app opens empty.
+let pendingOpenFile = null;
+let windowLoaded = false;
+function deliverOpenFile(filePath) {
+  if (mainWindow && windowLoaded) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+    mainWindow.webContents.send('open-file', filePath);
+  } else {
+    pendingOpenFile = filePath;
+  }
+}
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
-  if (mainWindow) {
-    mainWindow.webContents.send('open-file', filePath);
-  }
+  deliverOpenFile(filePath);
 });
 
 // Cleanup on quit
